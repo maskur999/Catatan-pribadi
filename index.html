@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Catatan Kategori</title>
+    <style>
+        :root {
+            --sidebar-bg: #2c3e50;
+            --main-bg: #f8f9fa;
+            --accent: #3498db;
+            --danger: #e74c3c;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            background: var(--main-bg);
+        }
+
+        /* SIDEBAR STYLE */
+        .sidebar {
+            width: 250px;
+            background: var(--sidebar-bg);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+        }
+
+        .sidebar h2 { font-size: 1.2rem; margin-bottom: 20px; text-align: center; border-bottom: 1px solid #555; padding-bottom: 10px; }
+
+        .sidebar-menu { flex: 1; overflow-y: auto; }
+
+        .cat-item {
+            padding: 12px;
+            margin-bottom: 5px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: 0.3s;
+        }
+
+        .cat-item:hover, .cat-item.active { background: var(--accent); }
+
+        .btn-del-cat { background: none; border: none; color: #ff9999; cursor: pointer; font-size: 12px; }
+
+        .sidebar-footer { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+
+        /* MAIN CONTENT STYLE */
+        .main-content {
+            flex: 1;
+            padding: 40px;
+            overflow-y: auto;
+        }
+
+        .header-section { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+
+        .input-box {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            margin-bottom: 30px;
+        }
+
+        .input-group { display: flex; gap: 10px; }
+        input { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 1rem; }
+
+        button { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-secondary { background: #95a5a6; color: white; width: 100%; }
+
+        .note-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 5px solid var(--accent);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.03);
+        }
+
+        .note-info { flex: 1; }
+        .note-actions { display: flex; gap: 10px; }
+
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            .sidebar { width: 100%; height: auto; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <h2>📂 Dashboard</h2>
+        
+        <div class="sidebar-menu" id="categoryList">
+            </div>
+
+        <div class="sidebar-footer">
+            <input type="text" id="newCatInput" placeholder="Nama Kategori Baru..." style="width: 85%; margin-bottom: 5px;">
+            <button class="btn-primary" onclick="addCategory()">+ Kategori</button>
+            <button class="btn-secondary" onclick="downloadBackup()">📥 Backup (.txt)</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="header-section">
+            <h1 id="currentCategoryTitle">Pilih Kategori</h1>
+            <span id="noteCount">0 Catatan</span>
+        </div>
+
+        <div class="input-box" id="noteInputArea" style="display: none;">
+            <div class="input-group">
+                <input type="text" id="noteText" placeholder="Tulis catatan untuk kategori ini...">
+                <button class="btn-primary" id="saveNoteBtn" onclick="saveNote()">Tambah</button>
+            </div>
+        </div>
+
+        <div id="notesDisplay">
+            <p style="text-align: center; color: #999;">Klik kategori di sebelah kiri untuk melihat catatan.</p>
+        </div>
+    </div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('myAdvancedNotes')) || {
+        categories: ["Umum", "Kerja"],
+        notes: [] // format: { cat: "Umum", text: "Isi catatan" }
+    };
+
+    let activeCategory = null;
+    let editIndex = null;
+
+    function renderAll() {
+        renderCategories();
+        renderNotes();
+        localStorage.setItem('myAdvancedNotes', JSON.stringify(db));
+    }
+
+    function renderCategories() {
+        const list = document.getElementById('categoryList');
+        list.innerHTML = '';
+        db.categories.forEach(cat => {
+            const div = document.createElement('div');
+            div.className = `cat-item ${activeCategory === cat ? 'active' : ''}`;
+            div.onclick = () => { activeCategory = cat; renderAll(); };
+            div.innerHTML = `
+                <span>${cat}</span>
+                <button class="btn-del-cat" onclick="deleteCategory(event, '${cat}')">✕</button>
+            `;
+            list.appendChild(div);
+        });
+    }
+
+    function renderNotes() {
+        const display = document.getElementById('notesDisplay');
+        const title = document.getElementById('currentCategoryTitle');
+        const countLabel = document.getElementById('noteCount');
+        const inputArea = document.getElementById('noteInputArea');
+
+        if (!activeCategory) {
+            inputArea.style.display = 'none';
+            return;
+        }
+
+        inputArea.style.display = 'block';
+        title.innerText = `Kategori: ${activeCategory}`;
+        
+        const filteredNotes = db.notes.filter(n => n.cat === activeCategory);
+        countLabel.innerText = `${filteredNotes.length} Catatan`;
+
+        display.innerHTML = '';
+        if (filteredNotes.length === 0) {
+            display.innerHTML = '<p style="color:#999">Belum ada catatan di sini.</p>';
+        }
+
+        // Cari index asli di array db.notes untuk keperluan edit/hapus
+        db.notes.forEach((note, originalIndex) => {
+            if (note.cat === activeCategory) {
+                display.innerHTML += `
+                    <div class="note-card">
+                        <div class="note-info">${note.text}</div>
+                        <div class="note-actions">
+                            <button style="background:#f1c40f" onclick="editNote(${originalIndex})">Edit</button>
+                            <button style="background:#e74c3c; color:white;" onclick="deleteNote(${originalIndex})">Hapus</button>
+                        </div>
+                    </div>
+                `;
+            }
+        });
+    }
+
+    function addCategory() {
+        const input = document.getElementById('newCatInput');
+        const name = input.value.trim();
+        if (name && !db.categories.includes(name)) {
+            db.categories.push(name);
+            input.value = '';
+            activeCategory = name;
+            renderAll();
+        }
+    }
+
+    function deleteCategory(e, cat) {
+        e.stopPropagation();
+        if (confirm(`Hapus kategori "${cat}" dan semua isinya?`)) {
+            db.notes = db.notes.filter(n => n.cat !== cat);
+            db.categories = db.categories.filter(c => c !== cat);
+            if (activeCategory === cat) activeCategory = null;
+            renderAll();
+        }
+    }
+
+    function saveNote() {
+        const input = document.getElementById('noteText');
+        const text = input.value.trim();
+        if (!text) return;
+
+        if (editIndex !== null) {
+            db.notes[editIndex].text = text;
+            editIndex = null;
+            document.getElementById('saveNoteBtn').innerText = 'Tambah';
+        } else {
+            db.notes.push({ cat: activeCategory, text: text });
+        }
+
+        input.value = '';
+        renderAll();
+    }
+
+    function editNote(index) {
+        const input = document.getElementById('noteText');
+        input.value = db.notes[index].text;
+        editIndex = index;
+        document.getElementById('saveNoteBtn').innerText = 'Update';
+        input.focus();
+    }
+
+    function deleteNote(index) {
+        if (confirm('Hapus catatan ini?')) {
+            db.notes.splice(index, 1);
+            renderAll();
+        }
+    }
+
+    function downloadBackup() {
+        let content = "BACKUP CATATAN PRIBADI\n======================\n\n";
+        db.categories.forEach(cat => {
+            content += `[KATEGORI: ${cat}]\n`;
+            db.notes.filter(n => n.cat === cat).forEach((n, i) => {
+                content += `${i+1}. ${n.text}\n`;
+            });
+            content += "\n";
+        });
+        const blob = new Blob([content], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'catatan_dashboard.txt';
+        a.click();
+    }
+
+    renderAll();
+</script>
+</body>
+</html>
